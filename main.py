@@ -3,6 +3,11 @@ from src.models import IncidentRequest, IncidentResponse
 from src.core.dependencies import get_llm_service
 from src.services import LLMService
 from src.config.settings import settings
+from src.utils.logging import setup_logging, get_logger
+
+# Configura logging antes de qualquer outra coisa
+setup_logging()
+logger = get_logger(__name__)
 
 app = FastAPI(title=settings.app.title, version=settings.app.version)
 
@@ -27,12 +32,15 @@ async def analyze_incident(request: IncidentRequest, llm: LLMService = Depends(g
     """
 
     if not request.incident_description.strip():
+        logger.warning("requisicao_rejeitada - descricao_vazia")
         raise HTTPException(status_code=400, detail="Descrição não pode ser vazia")
     
     try:
+        logger.info("iniciando_analise_incidente")
         incident_data = await llm.analyze(request.incident_description)
-
+        logger.info("analise_incidente_concluida")
     except Exception as e:
+        logger.error(f"erro_na_analise - error: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
     return incident_data

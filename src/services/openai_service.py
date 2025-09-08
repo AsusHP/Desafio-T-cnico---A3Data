@@ -4,6 +4,10 @@ from openai import AsyncOpenAI
 from .llm_service import LLMService
 from src.models.schemas import IncidentResponse
 from src.config.settings import settings
+from src.utils.logging import get_logger
+
+logger = get_logger(__name__)
+
 
 class OpenAIService(LLMService):
     """
@@ -12,11 +16,15 @@ class OpenAIService(LLMService):
     Esta classe implementa a interface LLMService e fornece funcionalidades para
     processar e analisar textos de incidentes utilizando modelos de linguagem da OpenAI.
     """
-    def __init__(self) -> None:        
+    def __init__(self) -> None:
+        logger.info("openai_service_initialization_started")
+        
         try:
             self.client = AsyncOpenAI(api_key=settings.secrets.openai_api_key)
             self.cfg = settings.llm
+            logger.info("openai_service_initialized_successfully")
         except Exception as e:
+            logger.error(f"openai_service_initialization_failed - error: {str(e)}")
             raise
 
     async def _call_api(self, prompt: str, attempt: int = 1) -> IncidentResponse:
@@ -33,7 +41,9 @@ class OpenAIService(LLMService):
         Raises:
             Exception: Re-propaga a exceção original após esgotar todas as tentativas de retry
         """
-                
+        
+        logger.info(f"openai_api_call_initiated - attempt: {attempt}")
+        
         try:
             response = await self.client.beta.chat.completions.parse(
                 model=self.cfg.model,
@@ -45,14 +55,18 @@ class OpenAIService(LLMService):
                 response_format=IncidentResponse
             )
 
+            logger.info(f"openai_api_call_completed - attempt: {attempt}, tokens_used: {response.usage}")
+
             return response.choices[0].message.parsed
         
         except Exception as e:
             
             if attempt <= self.cfg.max_retries:
+                logger.warning(f"openai_api_retry - attempt: {attempt}, error_type: {type(e).__name__}")
                 await asyncio.sleep(self.cfg.retry_delay_seconds)
                 return await self._call_api(prompt, attempt + 1)
             
+            logger.error(f"openai_api_final_error - attempt: {attempt}, error_type: {type(e).__name__}")
             raise e
 
     async def preprocess_incident(self, text: str) -> str:
